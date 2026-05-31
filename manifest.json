@@ -1,0 +1,25 @@
+{
+  "name": "Core Growth 2046 — Portfolio Tracker",
+  "short_name": "Portfolio",
+  "description": "Tracker de portfolio pessoal de ETFs e ações",
+  "start_url": "./portfolio_tracker_pwa.html",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#1F3864",
+  "theme_color": "#1F3864",
+  "lang": "pt",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

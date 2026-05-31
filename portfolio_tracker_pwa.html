@@ -1,0 +1,1631 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Core Growth 2046 - Portfolio Tracker</title>
+
+<!-- PWA -->
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1F3864">
+
+<!-- iOS PWA -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Portfolio">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="icon-192.png">
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root {
+    --dark: #1F3864;
+    --mid: #2E5090;
+    --light: #D9E1F2;
+    --alt: #EEF2FF;
+    --green: #1a7a3c;
+    --red: #c0392b;
+    --bg: #f0f4fb;
+    --card: #ffffff;
+    --border: #dde3f0;
+    --text: #1a1f36;
+    --muted: #6b7280;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', Arial, sans-serif; background: var(--bg); color: var(--text); font-size: 14px; }
+
+  /* NAV */
+  nav { background: var(--dark); color: white; padding: 0 24px; display: flex; align-items: center; gap: 32px; height: 52px; box-shadow: 0 2px 8px rgba(0,0,0,.25); position: sticky; top: 0; z-index: 100; }
+  nav .brand { font-size: 16px; font-weight: 700; letter-spacing: .5px; white-space: nowrap; }
+  nav .tabs { display: flex; gap: 4px; }
+  nav .tab { color: rgba(255,255,255,.65); background: none; border: none; cursor: pointer; padding: 6px 14px; border-radius: 6px; font-size: 13px; font-weight: 500; transition: all .15s; }
+  nav .tab:hover { color: white; background: rgba(255,255,255,.1); }
+  nav .tab.active { color: white; background: rgba(255,255,255,.18); }
+  nav .spacer { flex: 1; }
+  nav .import-btn { background: rgba(255,255,255,.15); border: 1px solid rgba(255,255,255,.3); color: white; padding: 6px 16px; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: 600; transition: all .15s; white-space: nowrap; }
+  nav .import-btn:hover { background: rgba(255,255,255,.25); }
+
+  /* MAIN */
+  main { max-width: 1280px; margin: 0 auto; padding: 24px 20px; }
+  .page { display: none; }
+  .page.active { display: block; }
+
+  /* CARDS */
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; margin-bottom: 24px; }
+  .card { background: var(--card); border-radius: 10px; padding: 18px 20px; border: 1px solid var(--border); box-shadow: 0 1px 4px rgba(0,0,0,.06); }
+  .card .label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); margin-bottom: 6px; }
+  .card .value { font-size: 22px; font-weight: 700; color: var(--dark); }
+  .card .sub { font-size: 12px; color: var(--muted); margin-top: 3px; }
+  .card.positive .value { color: var(--green); }
+  .card.negative .value { color: var(--red); }
+  .card.highlight { background: var(--dark); border-color: var(--dark); }
+  .card.highlight .label { color: rgba(255,255,255,.6); }
+  .card.highlight .value { color: white; font-size: 26px; }
+  .card.highlight .sub { color: rgba(255,255,255,.55); }
+
+
+  /* TABLES */
+  .table-wrap { background: var(--card); border-radius: 10px; border: 1px solid var(--border); box-shadow: 0 1px 4px rgba(0,0,0,.06); overflow: hidden; }
+  .table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .table-scroll table { min-width: max-content; }
+  .table-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid var(--border); }
+  .table-head h3 { font-size: 13px; font-weight: 700; color: var(--dark); text-transform: uppercase; letter-spacing: .5px; }
+  .table-head .controls { display: flex; gap: 8px; align-items: center; }
+  table { width: 100%; border-collapse: collapse; }
+  th { background: var(--light); color: var(--dark); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; padding: 10px 14px; text-align: left; white-space: nowrap; }
+  th.r, td.r { text-align: right; }
+  /* Sticky first 2 columns in holdings detail table */
+  #holdings-body td:nth-child(1), #holdings-thead th:nth-child(1),
+  #holdings-body td:nth-child(2), #holdings-thead th:nth-child(2) { position: sticky; background: white; z-index: 2; }
+  #holdings-body td:nth-child(1), #holdings-thead th:nth-child(1) { left: 0; min-width: 72px; box-shadow: 1px 0 0 var(--border); }
+  #holdings-body td:nth-child(2), #holdings-thead th:nth-child(2) { left: 72px; min-width: 180px; box-shadow: 1px 0 0 var(--border); }
+  #holdings-thead th:nth-child(1), #holdings-thead th:nth-child(2) { background: var(--light); z-index: 3; }
+  tr:hover td:nth-child(1), tr:hover td:nth-child(2) { background: var(--alt); }
+  /* Editable notes */
+  td.editable-note { min-width: 200px; cursor: text; }
+  td.editable-note:focus { outline: 2px solid var(--mid); border-radius: 3px; background: #f8faff; }
+  td.editable-note:empty::before { content: attr(data-placeholder); color: #ccc; font-style: italic; }
+  th[data-sort] { cursor: pointer; user-select: none; }
+  th[data-sort]:hover { background: #c8d3ee; }
+  th[data-sort]::after { content: ' ⇅'; color: #aab4d0; font-size: 10px; }
+  th[data-sort].asc::after { content: ' ↑'; color: var(--dark); }
+  th[data-sort].desc::after { content: ' ↓'; color: var(--dark); }
+  td { padding: 10px 14px; border-bottom: 1px solid var(--border); font-size: 13px; }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: var(--alt); }
+  .tag { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 11px; font-weight: 600; }
+  .tag.buy { background: #d1fae5; color: #065f46; }
+  .tag.sell { background: #fee2e2; color: #991b1b; }
+  .tag.dividend { background: #dbeafe; color: #1e40af; }
+  .tag.deposit { background: #f3e8ff; color: #6b21a8; }
+  .tag.drip { background: #dcfce7; color: #14532d; }
+  .pos { color: var(--green); font-weight: 600; }
+  .neg { color: var(--red); font-weight: 600; }
+  .ticker-cell { font-weight: 700; color: var(--dark); }
+  .name-cell { color: var(--muted); font-size: 12px; }
+
+  /* SEARCH / FILTER */
+  input[type=text], input[type=number], select {
+    border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px;
+    font-size: 13px; outline: none; background: white; color: var(--text);
+  }
+  input[type=text]:focus, input[type=number]:focus, select:focus { border-color: var(--mid); }
+  input[type=number] { width: 90px; }
+
+  /* REBALANCING */
+  .reb-grid { display: grid; grid-template-columns: 340px 1fr; gap: 20px; }
+  .input-row { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+  .input-row:last-child { border-bottom: none; }
+  .input-row label { flex: 1; font-weight: 600; color: var(--dark); }
+  .input-row .sub-label { font-size: 11px; color: var(--muted); font-weight: 400; }
+  .budget-row { display: flex; gap: 12px; align-items: center; margin-bottom: 16px; }
+  .budget-row label { font-weight: 600; }
+  .btn { background: var(--mid); color: white; border: none; padding: 8px 18px; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: 600; transition: background .15s; }
+  .btn:hover { background: var(--dark); }
+
+  /* EMPTY STATE */
+  .empty { text-align: center; padding: 60px 20px; color: var(--muted); }
+  .empty .icon { font-size: 48px; margin-bottom: 12px; }
+  .empty h3 { font-size: 18px; font-weight: 700; color: var(--dark); margin-bottom: 8px; }
+  .empty p { font-size: 14px; max-width: 360px; margin: 0 auto; line-height: 1.6; }
+  .empty .btn { margin-top: 20px; }
+
+  /* PROGRESS BAR */
+  .bar-wrap { background: #e5e7eb; border-radius: 4px; height: 8px; flex: 1; overflow: hidden; }
+  .bar { height: 100%; border-radius: 4px; transition: width .4s; }
+
+  /* PAGINATION */
+  .pagination { display: flex; gap: 4px; align-items: center; padding: 12px 18px; border-top: 1px solid var(--border); justify-content: flex-end; }
+  .pg-btn { border: 1px solid var(--border); background: white; color: var(--text); padding: 4px 10px; border-radius: 5px; cursor: pointer; font-size: 12px; }
+  .pg-btn:hover, .pg-btn.active { background: var(--mid); color: white; border-color: var(--mid); }
+  .pg-info { font-size: 12px; color: var(--muted); padding: 0 8px; }
+
+  /* TOAST */
+  #toast { position: fixed; bottom: 24px; right: 24px; background: #1a1f36; color: white; padding: 12px 20px; border-radius: 8px; font-size: 13px; box-shadow: 0 4px 16px rgba(0,0,0,.2); transform: translateY(100px); opacity: 0; transition: all .3s; z-index: 9999; }
+  #toast.show { transform: translateY(0); opacity: 1; }
+
+  /* MODAL */
+  .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 1000; display: flex; align-items: center; justify-content: center; }
+  .modal-overlay.hidden { display: none; }
+  .modal { background: white; border-radius: 12px; box-shadow: 0 8px 40px rgba(0,0,0,.2); width: 460px; max-width: 95vw; overflow: hidden; }
+  .modal-header { padding: 18px 22px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+  .modal-header h3 { font-size: 14px; font-weight: 700; color: var(--dark); margin: 0; }
+  .modal-close { background: none; border: none; font-size: 20px; cursor: pointer; color: var(--muted); line-height: 1; padding: 0; }
+  .modal-body { padding: 20px 22px; display: flex; flex-direction: column; gap: 14px; }
+  .modal-row { display: flex; gap: 12px; }
+  .modal-field { display: flex; flex-direction: column; gap: 5px; flex: 1; }
+  .modal-field label { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; }
+  .modal-field input, .modal-field select { border: 1px solid var(--border); border-radius: 6px; padding: 7px 10px; font-size: 13px; color: var(--dark); background: white; width: 100%; box-sizing: border-box; }
+  .modal-field input:focus, .modal-field select:focus { outline: none; border-color: var(--mid); }
+  .modal-footer { padding: 14px 22px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 8px; }
+  .btn-secondary { background: white; color: var(--dark); border: 1px solid var(--border); padding: 8px 18px; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: 600; }
+  .btn-secondary:hover { background: var(--bg); }
+
+  /* PRICE INPUT TABLE */
+  .price-table td input { width: 120px; }
+
+  @media (max-width: 900px) {
+    #summary-cards { grid-template-columns: repeat(2, 1fr) !important; }
+  }
+  @media (max-width: 768px) {
+    .reb-grid { grid-template-columns: 1fr; }
+    #summary-cards { grid-template-columns: 1fr 1fr !important; }
+  }
+
+  /* iOS PWA safe area & mobile improvements */
+  body {
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+    -webkit-tap-highlight-color: transparent;
+  }
+  nav {
+    padding-left: max(24px, env(safe-area-inset-left));
+    padding-right: max(24px, env(safe-area-inset-right));
+  }
+  main {
+    padding-bottom: max(24px, env(safe-area-inset-bottom));
+  }
+  /* Larger touch targets on mobile */
+  @media (max-width: 768px) {
+    nav { height: 56px; gap: 12px; padding: 0 12px; flex-wrap: nowrap; overflow-x: auto; }
+    nav .brand { font-size: 13px; }
+    nav .tab { padding: 6px 10px; font-size: 12px; }
+    nav .import-btn { font-size: 12px; padding: 6px 10px; }
+    .btn, .btn-secondary { min-height: 40px; }
+    td, th { padding: 10px 10px; }
+    .card .value { font-size: 18px; }
+    .card.highlight .value { font-size: 22px; }
+    .modal { max-height: 90vh; overflow-y: auto; }
+  }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="brand">📊 Core Growth 2046 — Portfolio Tracker</div>
+  <div class="tabs">
+    <button class="tab active" onclick="showPage('dashboard')">Dashboard</button>
+    <button class="tab" onclick="showPage('holdings')">Holdings</button>
+    <button class="tab" onclick="showPage('transacoes')">Transações</button>
+    <button class="tab" onclick="showPage('rebalancing')">Rebalancing</button>
+  </div>
+  <div class="spacer"></div>
+  <button class="import-btn" onclick="document.getElementById('fileInput').click()">⬆ Transações</button>
+  <input type="file" id="fileInput" accept=".xlsx,.csv,.xls" style="display:none" onchange="handleFile(this)">
+</nav>
+
+<main>
+
+<!-- DASHBOARD -->
+<div id="page-dashboard" class="page active">
+  <div id="dash-empty" class="empty">
+    <div class="icon">📂</div>
+    <h3>Sem dados</h3>
+    <p>Importar Transações csv Trading 212</p>
+    <button class="btn" onclick="document.getElementById('fileInput').click()">Importar ficheiro</button>
+  </div>
+  <div id="dash-content" style="display:none">
+    <div id="summary-cards" style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:24px"></div>
+    <div class="table-wrap">
+      <div class="table-head"><h3>Resumo por Ativo</h3></div>
+      <div class="table-scroll"><table id="holdings-summary-table">
+        <thead><tr id="summary-thead">
+          <th data-sort="ticker">Ticker</th><th data-sort="name">Nome</th>
+          <th class="r" data-sort="units">Un.</th><th class="r" data-sort="avgCost">Custo Médio</th>
+          <th class="r" data-sort="price">Preço Atual</th><th class="r" data-sort="value">Valor (€)</th>
+          <th class="r" data-sort="unreal">P&L Não Real. (€)</th><th class="r" data-sort="unrealPct">P&L Não Real. (%)</th>
+        </tr></thead>
+        <tbody id="holdings-summary-body"></tbody>
+      </table></div>
+    </div>
+  </div>
+</div>
+
+<!-- HOLDINGS -->
+<div id="page-holdings" class="page">
+  <div id="hold-empty" class="empty">
+    <div class="icon">📂</div><h3>Sem dados</h3>
+    <p>Importa um ficheiro para ver os teus holdings.</p>
+    <button class="btn" onclick="document.getElementById('fileInput').click()">Importar ficheiro</button>
+  </div>
+  <div id="hold-content" style="display:none">
+    <div class="table-wrap" style="margin-bottom:20px">
+      <div class="table-head">
+        <h3>Preços Atuais</h3>
+        <div class="controls">
+          <button class="btn" onclick="document.getElementById('precosInput').click()" style="font-size:12px;padding:5px 12px;background:#1a7a3c">⬆ Importar Preços Excel</button>
+          <input type="file" id="precosInput" accept=".xlsx,.xls" style="display:none" onchange="handlePrecosFile(this)">
+        </div>
+      </div>
+      <table class="price-table">
+        <thead><tr><th>Ticker</th><th>Nome</th><th class="r">Custo Médio (€)</th><th class="r">Preço Atual (€)</th></tr></thead>
+        <tbody id="price-input-body"></tbody>
+      </table>
+      <div style="padding:12px 18px;border-top:1px solid var(--border)">
+        <button class="btn" onclick="applyPrices()">Atualizar P&L</button>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <div class="table-head"><h3>Holdings Detalhados</h3></div>
+      <div class="table-scroll"><table>
+        <thead><tr id="holdings-thead">
+          <th data-sort="ticker">Ticker</th><th data-sort="name">Nome</th>
+          <th class="r" data-sort="units">Un. Atuais</th><th class="r" data-sort="unitsBought">Total Comprado</th>
+          <th class="r" data-sort="costBase">Custo Base (€)</th><th class="r" data-sort="avgCost">Custo Médio (€)</th>
+          <th class="r" data-sort="price">Preço Atual (€)</th><th class="r" data-sort="value">Valor Mercado (€)</th>
+          <th class="r" data-sort="unreal">P&L Não Real. (€)</th><th class="r" data-sort="unrealPct">P&L (%)</th>
+          <th class="r" data-sort="realizedPL">P&L Real. (€)</th><th class="r" data-sort="dividends">Dividendos (€)</th>
+          <th class="r" data-sort="totalPL">P&L Total (€)</th>
+        </tr></thead>
+        <tbody id="holdings-body"></tbody>
+      </table></div>
+    </div>
+  </div>
+</div>
+
+<!-- TRANSAÇÕES -->
+<div id="page-transacoes" class="page">
+  <div id="tx-empty" class="empty">
+    <div class="icon">📂</div><h3>Sem dados</h3>
+    <p>Importa um ficheiro para ver as transações.</p>
+    <button class="btn" onclick="document.getElementById('fileInput').click()">Importar ficheiro</button>
+  </div>
+  <div id="tx-content" style="display:none">
+    <div class="table-wrap">
+      <div class="table-head">
+        <div style="display:flex;align-items:center;gap:12px">
+          <h3>Histórico de Transações</h3>
+          <button class="btn" onclick="openAddTxModal()" style="font-size:12px;padding:5px 10px"><span style="color:white;font-weight:700">+</span> Adicionar</button>
+        </div>
+        <div class="controls">
+          <button class="btn" onclick="exportTransacoesCsv()" style="font-size:12px;padding:5px 10px;background:var(--dark)">⬇ Exportar CSV</button>
+          <input type="text" id="tx-search" placeholder="Pesquisar ticker..." oninput="renderTransacoes()">
+          <select id="tx-filter" onchange="renderTransacoes()">
+            <option value="">Todas as ações</option>
+            <option value="BUY">Compra</option>
+            <option value="SELL">Venda</option>
+            <option value="DIVIDEND">Dividendo</option>
+            <option value="DEPOSIT">Depósito</option>
+            <option value="DRIP">DRIP</option>
+          </select>
+        </div>
+      </div>
+      <div class="table-scroll"><table>
+        <thead><tr id="tx-thead">
+          <th data-sort="date" style="min-width:130px">Data</th><th data-sort="ticker" style="min-width:70px">Ticker</th><th data-sort="action" style="min-width:90px">Ação</th>
+          <th class="r" data-sort="units" style="min-width:80px">Un.</th><th class="r" data-sort="price" style="min-width:110px">Preço/Un. (€)</th>
+          <th class="r" data-sort="gross" style="min-width:100px">Bruto (€)</th><th class="r" data-sort="commission" style="min-width:100px">Comissões (€)</th>
+          <th class="r" data-sort="cashflow" style="min-width:110px">Cashflow (€)</th><th style="min-width:240px">Notas</th><th style="width:40px"></th>
+        </tr></thead>
+        <tbody id="tx-body"></tbody>
+      </table></div>
+      <div id="tx-pagination" class="pagination"></div>
+    </div>
+  </div>
+</div>
+
+<!-- REBALANCING -->
+<div id="page-rebalancing" class="page">
+  <div id="reb-empty" class="empty">
+    <div class="icon">📂</div><h3>Sem dados</h3>
+    <p>Importa um ficheiro para usar a calculadora de rebalancing.</p>
+    <button class="btn" onclick="document.getElementById('fileInput').click()">Importar ficheiro</button>
+  </div>
+  <div id="reb-content" style="display:none">
+    <div class="reb-grid">
+      <div class="table-wrap">
+        <div class="table-head"><h3>Alocações Alvo</h3></div>
+        <div style="padding:14px 18px;border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:10px">
+          <div class="budget-row">
+            <label>🟢 Orçamento para comprar (€):</label>
+            <input type="number" id="reb-budget" value="1000" min="0" step="100">
+          </div>
+          <div style="font-size:12px;color:var(--muted)">Total alvo: <span id="target-total" style="font-weight:700;color:var(--dark)">0%</span></div>
+        </div>
+        <div id="reb-inputs"></div>
+        <div style="padding:12px 18px;border-top:1px solid var(--border)">
+          <button class="btn" onclick="calcRebalancing()">Calcular</button>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:16px">
+        <div class="table-wrap">
+          <div class="table-head"><h3>🟢 Compra</h3></div>
+          <table>
+            <thead><tr>
+              <th>Ticker</th><th>Nome</th>
+              <th class="r">Alocação Atual</th><th class="r">Alvo</th>
+              <th class="r">Valor Atual (€)</th>
+              <th class="r">Investir (€)</th><th class="r">Unidades</th><th class="r">Alocação Final</th>
+            </tr></thead>
+            <tbody id="reb-body"></tbody>
+          </table>
+          <div id="reb-summary" style="padding:14px 18px;border-top:1px solid var(--border);display:none">
+            <div style="display:flex;gap:24px;font-size:13px">
+              <div><span style="color:var(--muted)">Total a investir:</span> <strong id="reb-total-invest"></strong></div>
+              <div><span style="color:var(--muted)">Orçamento restante:</span> <strong id="reb-total-remaining"></strong></div>
+            </div>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <div class="table-head"><h3>🔴 Venda</h3></div>
+          <table>
+            <thead><tr>
+              <th>Ticker</th><th>Nome</th>
+              <th class="r">Alocação Atual</th><th class="r">Alvo</th>
+              <th class="r">Valor Atual (€)</th>
+              <th class="r">Receber (€)</th><th class="r">Unidades</th><th class="r">Alocação Final</th>
+            </tr></thead>
+            <tbody id="reb-sell-body"><tr><td colspan="8" style="text-align:center;color:var(--muted);padding:16px">Clica em Calcular para ver recomendações</td></tr></tbody>
+            <tfoot><tr>
+              <td colspan="5" style="padding:8px 12px;font-weight:700;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px">Total a receber</td>
+              <td class="r neg" id="reb-sell-total" style="padding:8px 12px;font-weight:700">—</td>
+              <td colspan="2"></td>
+            </tr></tfoot>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+</main>
+<div id="toast"></div>
+<div style="position:fixed;bottom:10px;left:16px;font-size:11px;color:#9ca3af;z-index:100;user-select:none">v1.6 · 2026-05-31 23:00</div>
+
+<!-- MODAL: ADICIONAR TRANSAÇÃO -->
+<div id="add-tx-modal" class="modal-overlay hidden" onclick="if(event.target===this)closeAddTxModal()">
+  <div class="modal">
+    <div class="modal-header">
+      <h3>➕ Adicionar Transação</h3>
+      <button class="modal-close" onclick="closeAddTxModal()">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="modal-row">
+        <div class="modal-field">
+          <label>Data</label>
+          <input type="datetime-local" id="atx-date">
+        </div>
+        <div class="modal-field">
+          <label>Ação</label>
+          <select id="atx-action" onchange="updateAtxFields()">
+            <option value="BUY">Compra</option>
+            <option value="SELL">Venda</option>
+            <option value="DIVIDEND">Dividendo</option>
+            <option value="DEPOSIT">Depósito</option>
+            <option value="DRIP">DRIP</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal-row" id="atx-ticker-row">
+        <div class="modal-field">
+          <label>Ticker</label>
+          <input type="text" id="atx-ticker" placeholder="ex: VUAA" style="text-transform:uppercase">
+        </div>
+        <div class="modal-field">
+          <label>Nome</label>
+          <input type="text" id="atx-name" placeholder="ex: Vanguard S&P 500">
+        </div>
+      </div>
+      <div class="modal-row" id="atx-units-row">
+        <div class="modal-field">
+          <label>Unidades</label>
+          <input type="number" id="atx-units" placeholder="0" min="0" step="any">
+        </div>
+        <div class="modal-field">
+          <label>Preço/Un. (€)</label>
+          <input type="number" id="atx-price" placeholder="0.00" min="0" step="any" oninput="calcAtxGross()">
+        </div>
+      </div>
+      <div class="modal-row">
+        <div class="modal-field" id="atx-gross-field">
+          <label>Bruto (€)</label>
+          <input type="number" id="atx-gross" placeholder="0.00" step="any" oninput="calcAtxPrice()">
+        </div>
+        <div class="modal-field">
+          <label>Comissões (€)</label>
+          <input type="number" id="atx-commission" placeholder="0.00" min="0" step="any">
+        </div>
+      </div>
+      <div class="modal-field">
+        <label>Notas</label>
+        <input type="text" id="atx-notes" placeholder="Opcional">
+      </div>
+      <div id="atx-error" style="color:#dc2626;font-size:12px;display:none"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn-secondary" onclick="closeAddTxModal()">Cancelar</button>
+      <button class="btn" onclick="submitAddTx()">Adicionar</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════════════════════
+let transactions = [];  // normalized transaction objects
+let holdings = {};      // { ticker: { ... } }
+let txPage = 1;
+const TX_PAGE_SIZE = 50;
+let rebBuyRows  = [];  // live state for rebalancing buy table
+let rebSellRows = [];  // live state for rebalancing sell table
+let rebTotalMkt = 0;   // current total market value at time of calc
+
+// Known ticker metadata (fallback)
+const TICKER_META = {
+  'VUSA':  { name: 'Vanguard S&P 500 (Dist)',                    cls: 'S&P 500'  },
+  'VUAA':  { name: 'Vanguard S&P 500 (Acc)',                     cls: 'S&P 500'  },
+  'IUSA':  { name: 'iShares Core S&P 500 USD (Dist)',             cls: 'S&P 500'  },
+  'EUNL':  { name: 'iShares Core MSCI World (Acc)',               cls: 'World'    },
+  'VHYL':  { name: 'Vanguard FTSE All-World High Div. (Dist)',    cls: 'World'    },
+  'IS3N':  { name: 'iShares Core MSCI EM IMI (Acc)',              cls: 'Emerging' },
+  'EGLN':  { name: 'iShares Physical Gold',                       cls: 'Gold'     },
+  'FUSD':  { name: 'Fidelity US Quality Income (Dist)',           cls: 'US'       },
+};
+
+// ═══════════════════════════════════════════════════════════════════════
+// PERSISTENCE (localStorage)
+// ═══════════════════════════════════════════════════════════════════════
+const STORAGE_KEY = 'cg2046_transactions';
+const PRICES_KEY  = 'cg2046_prices';
+
+function txKey(tx) {
+  // Unique key per transaction: prefer the original T212 ID, else composite
+  if (tx._id) return tx._id;
+  const d = tx.date instanceof Date ? tx.date : new Date(tx.date);
+  // Truncate to second precision so export→import round-trips don't break dedup
+  const dStr = isNaN(d) ? String(tx.date) : new Date(Math.floor(d.getTime() / 1000) * 1000).toISOString();
+  return `${dStr}|${tx.ticker}|${tx.action}|${(tx.gross||0).toFixed(4)}|${(tx.units||0).toFixed(6)}`;
+}
+
+function saveTransactions() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(
+      transactions.map(tx => ({ ...tx, date: tx.date instanceof Date ? tx.date.toISOString() : tx.date }))
+    ));
+  } catch(e) { console.warn('localStorage cheio:', e.message); }
+}
+
+function loadTransactions() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return [];
+    return JSON.parse(raw).map(tx => ({ ...tx, date: new Date(tx.date) }));
+  } catch { return []; }
+}
+
+function mergeTransactions(existing, incoming) {
+  const seen = new Set(existing.map(txKey));
+  const added = incoming.filter(tx => !seen.has(txKey(tx)));
+  return [...existing, ...added];
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// SORT STATE
+// ═══════════════════════════════════════════════════════════════════════
+const sortState = {
+  summary:  { col: 'value',  dir: -1 },
+  holdings: { col: 'value',  dir: -1 },
+  tx:       { col: 'date',   dir: -1 },
+};
+
+function sortBy(tableId, col) {
+  const s = sortState[tableId];
+  if (s.col === col) s.dir *= -1;
+  else { s.col = col; s.dir = -1; }
+  if (tableId === 'summary')  renderDashboard();
+  if (tableId === 'holdings') renderHoldingsTable();
+  if (tableId === 'tx')       renderTransacoes();
+}
+
+function applyHoldingsSort(rows, tableId) {
+  const { col, dir } = sortState[tableId];
+  return [...rows].sort((a, b) => {
+    const va = a[col] ?? (typeof a[col] === 'string' ? '' : 0);
+    const vb = b[col] ?? (typeof b[col] === 'string' ? '' : 0);
+    if (typeof va === 'string') return va.localeCompare(vb) * dir;
+    return (va - vb) * dir;
+  });
+}
+
+function updateSortIndicators(theadId, tableId) {
+  const thead = document.getElementById(theadId);
+  if (!thead) return;
+  const { col, dir } = sortState[tableId];
+  thead.querySelectorAll('th[data-sort]').forEach(th => {
+    th.classList.remove('asc', 'desc');
+    if (th.dataset.sort === col) th.classList.add(dir === 1 ? 'asc' : 'desc');
+    th.onclick = () => sortBy(tableId, th.dataset.sort);
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// NAV
+// ═══════════════════════════════════════════════════════════════════════
+function showPage(id) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('page-' + id).classList.add('active');
+  event.target.classList.add('active');
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// FILE IMPORT
+// ═══════════════════════════════════════════════════════════════════════
+function handleFile(input) {
+  const file = input.files[0];
+  if (!file) return;
+  const name = file.name.toLowerCase();
+  const reader = new FileReader();
+
+  if (name.endsWith('.csv')) {
+    reader.onload = e => {
+      const text = e.target.result;
+      const firstLine = text.split('\n')[0] || '';
+      if (firstLine.includes('Cashflow (Base)') || firstLine.includes('FX p/ Base')) {
+        parseMyCSV(text);
+      } else {
+        parseT212CSV(text);
+      }
+    };
+    reader.readAsText(file, 'UTF-8');
+  } else {
+    reader.onload = e => {
+      const data = new Uint8Array(e.target.result);
+      const wb = XLSX.read(data, { type: 'array', cellDates: true });
+      // Prices-only file (Precos sheet, no Transacoes)
+      if (!wb.SheetNames.includes('Transacoes') && wb.SheetNames.includes('Precos')) {
+        importPrecosOnly(wb);
+      } else if (wb.SheetNames.includes('Transacoes')) {
+        parseMyExcel(wb);
+      } else {
+        parseT212Excel(wb);
+      }
+    };
+    reader.readAsArrayBuffer(file);
+  }
+  input.value = '';
+}
+
+// ── My Excel tracker format ────────────────────────────────────────────
+function handlePrecosFile(input) {
+  const file = input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    const data = new Uint8Array(e.target.result);
+    const wb = XLSX.read(data, { type: 'array' });
+    importPrecosOnly(wb);
+  };
+  reader.readAsArrayBuffer(file);
+  input.value = '';
+}
+
+function importPrecosOnly(wb) {
+  const ws = wb.Sheets['Precos'];
+  const rows = XLSX.utils.sheet_to_json(ws, { defval: '' });
+  const priceMap = {};
+  rows.forEach(r => {
+    const raw = r['Ticker'] || r['ticker'] || '';
+    const tkr = raw.toString().replace('#VALUE!','').trim();
+    const price = parseFloat(r['Preço Atual'] || r['Price'] || r['price']) || 0;
+    if (tkr && price > 0) priceMap[tkr] = price;
+  });
+  if (!Object.keys(priceMap).length) {
+    toast('⚠️ Sem preços no ficheiro. Aplica o tipo de dados "Ações" no Excel primeiro.');
+    return;
+  }
+  // Apply prices to existing holdings
+  Object.entries(priceMap).forEach(([t, price]) => {
+    if (holdings[t]) holdings[t].price = price;
+  });
+  // Save prices
+  try {
+    const saved = loadSavedPrices();
+    Object.assign(saved, priceMap);
+    localStorage.setItem(PRICES_KEY, JSON.stringify(saved));
+  } catch(e) {}
+  renderHoldings();
+  renderDashboard();
+  const count = Object.keys(priceMap).length;
+  toast(`✓ ${count} preço${count > 1 ? 's' : ''} importado${count > 1 ? 's' : ''}: ${Object.keys(priceMap).join(', ')}`);
+}
+
+function parseMyExcel(wb) {
+  const ws = wb.Sheets['Transacoes'];
+  const rows = XLSX.utils.sheet_to_json(ws, { defval: '' });
+  // Headers: Data, Conta, Ticker, Ação, Un., Preço/Valor, Bruto, Comissões, Moeda, FX p/ Base, Cashflow (Base), Δ Un., ...
+  transactions = rows
+    .filter(r => r['Ação'] || r['Acão'])
+    .map(r => {
+      const action = (r['Ação'] || r['Acão'] || '').toString().toUpperCase().trim();
+      const rawDate = r['Data'];
+      const date = rawDate instanceof Date ? rawDate : new Date(rawDate);
+      return {
+        date:       isNaN(date) ? new Date() : date,
+        ticker:     (r['Ticker'] || '').toString().trim(),
+        action:     action,
+        units:      parseFloat(r['Un.']) || 0,
+        price:      parseFloat(r['Preço/Valor']) || 0,
+        gross:      parseFloat(r['Bruto']) || 0,
+        commission: parseFloat(r['Comissões']) || 0,
+        cashflow:   parseFloat(r['Cashflow (Base)']) || 0,
+        notes:      (r['Notas'] || '').toString(),
+        currency:   (r['Moeda'] || 'EUR').toString(),
+        fx:         parseFloat(r['FX p/ Base']) || 1,
+      };
+    })
+    .filter(r => r.action);
+
+  // Also try to get prices from Tickers/Precos sheets
+  const priceMap = {};
+  ['Precos', 'Tickers'].forEach(shName => {
+    if (wb.SheetNames.includes(shName)) {
+      const ps = wb.Sheets[shName];
+      const prows = XLSX.utils.sheet_to_json(ps, { defval: '' });
+      prows.forEach(r => {
+        const tkr = (r['Ticker'] || '').toString().trim();
+        const price = parseFloat(r['Preço Atual'] || r['Price']) || 0;
+        if (tkr && price) priceMap[tkr] = price;
+      });
+    }
+  });
+
+  const existing = loadTransactions();
+  const merged = mergeTransactions(existing, transactions);
+  const added = merged.length - existing.length;
+  transactions = merged;
+  saveTransactions();
+  computeHoldings(priceMap);
+  applySavedPrices();
+  toast(`✓ ${added > 0 ? `+${added} novas` : 'Sem novas'} transações (total: ${transactions.length})`);
+  renderAll();
+}
+
+// ── Trading 212 CSV ───────────────────────────────────────────────────
+// Parse CSV manually to prevent SheetJS from mangling date strings
+function parseCSVText(text) {
+  const lines = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim().split('\n');
+  if (lines.length < 2) return [];
+  const headers = parseCSVLine(lines[0]);
+  return lines.slice(1).map(line => {
+    const vals = parseCSVLine(line);
+    const obj = {};
+    headers.forEach((h, i) => { obj[h] = (vals[i] || '').trim(); });
+    return obj;
+  });
+}
+
+function parseCSVLine(line) {
+  const result = [];
+  let cur = '', inQ = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') { inQ = !inQ; }
+    else if (ch === ',' && !inQ) { result.push(cur); cur = ''; }
+    else { cur += ch; }
+  }
+  result.push(cur);
+  return result;
+}
+
+function parseMyCSV(text) {
+  const rows = parseCSVText(text);
+  const parsed = rows
+    .filter(r => r['Ação'])
+    .map(r => ({
+      date:       (() => {
+        // Parse "YYYY-MM-DD HH:MM:SS" explicitly as local time to avoid UTC misinterpretation
+        const s = (r['Data'] || '').trim();
+        const m = s.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/);
+        if (m) return new Date(+m[1], +m[2]-1, +m[3], +m[4], +m[5], +(m[6]||0));
+        const d = new Date(s); return isNaN(d) ? new Date() : d;
+      })(),
+      ticker:     (r['Ticker'] || '').trim(),
+      action:     (r['Ação'] || '').toUpperCase().trim(),
+      units:      parseFloat(r['Un.']) || 0,
+      price:      parseFloat(r['Preço/Valor']) || 0,
+      gross:      parseFloat(r['Bruto']) || 0,
+      commission: parseFloat(r['Comissões']) || 0,
+      currency:   (r['Moeda'] || 'EUR').trim(),
+      fx:         parseFloat(r['FX p/ Base']) || 1,
+      cashflow:   parseFloat(r['Cashflow (Base)']) || 0,
+      notes:      (r['Notas'] || '').trim(),
+    }))
+    .filter(r => r.action);
+
+  const existing = loadTransactions();
+  const merged = mergeTransactions(existing, parsed);
+  const added = merged.length - existing.length;
+  transactions = merged;
+  saveTransactions();
+  computeHoldings({});
+  applySavedPrices();
+  toast(`✓ ${added > 0 ? `+${added} novas` : 'Sem novas'} transações (total: ${transactions.length})`);
+  renderAll();
+}
+
+function parseT212CSV(text) {
+  parseT212Sheet(parseCSVText(text));
+}
+
+function parseT212Excel(wb) {
+  // For Excel, use SheetJS with raw:false to avoid date mangling
+  const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '', raw: false });
+  parseT212Sheet(rows);
+}
+
+function parseT212Date(raw) {
+  if (!raw) return new Date();
+  const str = raw.toString().trim();
+  // "2025-12-01 13:55:37" or "2025-12-01T13:55:37"
+  // Parse manually to avoid any browser/timezone ambiguity
+  const m = str.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})/);
+  if (m) {
+    // Use local time constructor to avoid UTC offset issues
+    return new Date(+m[1], +m[2]-1, +m[3], +m[4], +m[5], +m[6]);
+  }
+  // Fallback
+  const d = new Date(str.replace(' ', 'T'));
+  return isNaN(d) ? new Date() : d;
+}
+
+function parseT212Sheet(rows) {
+  // T212 columns: Action, Time, ISIN, Ticker, Name, Notes, ID,
+  //   No. of shares, Price / share, Currency (Price / share),
+  //   Exchange rate, Result, Currency (Result), Total, Currency (Total),
+  //   Withholding tax, Currency (Withholding tax)
+  const ACTION_MAP = {
+    'market buy':              'BUY',
+    'limit buy':               'BUY',
+    'market sell':             'SELL',
+    'limit sell':              'SELL',
+    'deposit':                 'DEPOSIT',
+    'withdrawal':              'WITHDRAWAL',
+    'dividend (reinvested)':   'DRIP',
+    'dividend (dividend)':     'DIVIDEND',
+    'dividend':                'DIVIDEND',
+    'interest on cash':        'DIVIDEND',
+  };
+
+  transactions = rows.map(r => {
+    const rawAction = (r['Action'] || '').toString().toLowerCase().trim();
+    // Match longest key first (so "dividend (dividend)" beats "dividend")
+    const action = Object.keys(ACTION_MAP)
+      .sort((a,b) => b.length - a.length)
+      .reduce((found, key) => found || (rawAction.startsWith(key) ? ACTION_MAP[key] : null), null)
+      || rawAction.toUpperCase();
+
+    const date = parseT212Date(r['Time']);
+    const units = parseFloat(r['No. of shares']) || 0;
+    const price = parseFloat(r['Price / share']) || 0;
+    // "Total" column (amount in base currency)
+    const total = Math.abs(parseFloat(r['Total'] || r['Total (EUR)']) || 0);
+    const result = parseFloat(r['Result'] || r['Result (EUR)']) || 0;
+    const fx = parseFloat(r['Exchange rate']) || 1;
+    const ticker = (r['Ticker'] || '').toString().trim();
+    const name = (r['Name'] || '').toString().trim();
+    if (ticker && !TICKER_META[ticker]) {
+      TICKER_META[ticker] = { name, cls: 'Other' };
+    }
+    const cashflow = action === 'BUY'        ? -total :
+                     action === 'DEPOSIT'    ?  total :
+                     action === 'WITHDRAWAL' ? -total :
+                                               total;   // SELL, DIVIDEND, DRIP
+    return {
+      date, ticker, action,
+      units,
+      price, gross: total,
+      commission: 0,
+      cashflow, result,
+      notes: (r['Notes'] || '').toString(),
+      currency: (r['Currency (Price / share)'] || r['Currency (Total)'] || 'EUR').toString(),
+      fx,
+      _id: (r['ID'] || '').toString() || null,
+    };
+  }).filter(r => r.action);
+
+  const existing = loadTransactions();
+  const merged = mergeTransactions(existing, transactions);
+  const added = merged.length - existing.length;
+  transactions = merged;
+  saveTransactions();
+  computeHoldings({});
+  toast(`✓ T212: ${added > 0 ? `+${added} novas` : 'Sem novas'} transações (total: ${transactions.length})`);
+  renderAll();
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// COMPUTE HOLDINGS
+// ═══════════════════════════════════════════════════════════════════════
+function computeHoldings(priceMap) {
+  holdings = {};
+  // Sort chronologically
+  const sorted = [...transactions].sort((a,b) => a.date - b.date);
+
+  sorted.forEach(tx => {
+    const { ticker, action, units, price, gross, cashflow, fx } = tx;
+    if (!ticker || action === 'DEPOSIT' || action === 'WITHDRAWAL') return;
+
+    if (!holdings[ticker]) {
+      const meta = TICKER_META[ticker] || { name: tx.name || ticker, cls: 'Other' };
+      holdings[ticker] = {
+        name: meta.name, cls: meta.class || meta.cls || 'Other',
+        units: 0, unitsBought: 0, unitsSold: 0,
+        costBase: 0, avgCost: 0,
+        realizedPL: 0, dividends: 0,
+        price: priceMap[ticker] || 0,
+      };
+    }
+    const h = holdings[ticker];
+
+    if (action === 'BUY' || action === 'DRIP') {
+      const cost = gross * fx;
+      h.units += units;
+      h.unitsBought += units;
+      h.costBase += cost;
+      h.avgCost = h.units > 0 ? h.costBase / h.units : 0;
+    } else if (action === 'SELL') {
+      const proceeds = gross * fx;
+      const costOfSold = h.avgCost * units;
+      h.realizedPL += proceeds - costOfSold;
+      h.costBase = Math.max(0, h.costBase - costOfSold);
+      h.units = Math.max(0, h.units - units);
+      h.unitsSold += units;
+      h.avgCost = h.units > 0 ? h.costBase / h.units : 0;
+    } else if (action === 'DIVIDEND') {
+      h.dividends += Math.abs(cashflow) * fx;
+    }
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// RENDER ALL
+// ═══════════════════════════════════════════════════════════════════════
+function renderAll() {
+  renderDashboard();
+  renderHoldings();
+  renderTransacoes();
+  renderRebalancing();
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// ── PERFORMANCE METRICS ──────────────────────────────────────────────
+
+function computeRateOfReturn() {
+  // MWRR (Money-Weighted Rate of Return) = XIRR
+  // Mesma definição do Trading 212:
+  // taxa anualizada que iguala a zero o VPL de todos os cash flows
+
+  const currentValue = Object.values(holdings).reduce((s, h) =>
+    s + (h.price > 0 && h.units > 0 ? h.units * h.price : (h.units > 0 ? h.costBase : 0)), 0);
+  if (currentValue <= 0) return null;
+
+  const sorted = [...transactions].sort((a, b) => a.date - b.date);
+  const cfs = [];
+
+  sorted.forEach(tx => {
+    const d = tx.date instanceof Date ? tx.date : new Date(tx.date);
+    const fx = tx.fx || 1;
+    if (tx.action === 'BUY' || tx.action === 'DRIP') {
+      cfs.push({ date: d, amount: -((tx.gross || 0) * fx) });
+    } else if (tx.action === 'SELL') {
+      cfs.push({ date: d, amount: (tx.gross || 0) * fx });
+    } else if (tx.action === 'DIVIDEND') {
+      cfs.push({ date: d, amount: Math.abs(tx.cashflow || 0) * fx });
+    }
+  });
+
+  if (!cfs.length) return null;
+  cfs.push({ date: new Date(), amount: currentValue });
+
+  // Newton-Raphson para XIRR
+  const d0 = cfs[0].date.getTime();
+  const yr  = cf => (cf.date.getTime() - d0) / (365.25 * 86400000);
+  const npv  = r => cfs.reduce((s, cf) => s + cf.amount / Math.pow(1 + r, yr(cf)), 0);
+  const dnpv = r => cfs.reduce((s, cf) => {
+    const y = yr(cf);
+    return s - y * cf.amount / Math.pow(1 + r, y + 1);
+  }, 0);
+
+  let r = 0.1;
+  for (let i = 0; i < 500; i++) {
+    const f = npv(r), df = dnpv(r);
+    if (Math.abs(df) < 1e-14) break;
+    const r2 = r - f / df;
+    if (Math.abs(r2 - r) < 1e-10) { r = r2; break; }
+    r = Math.max(-0.9999, r2);
+  }
+  if (Math.abs(npv(r)) > 100) return null;
+
+  // Converter taxa anualizada para retorno total do período (como o T212 apresenta)
+  const T = yr(cfs[cfs.length - 1]); // período total em anos
+  return T > 0 ? Math.pow(1 + r, T) - 1 : r;
+}
+
+// DASHBOARD
+// ═══════════════════════════════════════════════════════════════════════
+function renderDashboard() {
+  document.getElementById('dash-empty').style.display = 'none';
+  document.getElementById('dash-content').style.display = 'block';
+
+  const tickers = Object.keys(holdings).filter(t => holdings[t].units > 0 || holdings[t].unitsSold > 0);
+
+  // Summary numbers
+  let totalMarket = 0, totalCost = 0, totalRealized = 0, totalDivs = 0;
+  let cashflow = 0;
+
+  transactions.forEach(tx => {
+    if (tx.action === 'DEPOSIT') cashflow += Math.abs(tx.cashflow);
+    if (tx.action === 'WITHDRAWAL') cashflow -= Math.abs(tx.cashflow);
+  });
+
+  tickers.forEach(t => {
+    const h = holdings[t];
+    const mkt = h.price > 0 ? h.units * h.price : 0;
+    totalMarket += mkt;
+    totalCost += h.costBase;
+    totalRealized += h.realizedPL;
+    totalDivs += h.dividends;
+  });
+
+  const unrealized = totalMarket - totalCost;
+  const unrealizedPct = totalCost > 0 ? unrealized / totalCost : 0;
+  const totalPL = unrealized + totalRealized + totalDivs;
+  const cash = cashflow - (totalMarket + unrealized - unrealized); // remaining cash = deposits - invested
+  // simpler: cash = sum of all cashflows
+  let cashBalance = 0, netDeposits = 0;
+  transactions.forEach(tx => {
+    cashBalance += tx.cashflow;
+    if (tx.action === 'DEPOSIT')    netDeposits += Math.abs(tx.cashflow);
+    if (tx.action === 'WITHDRAWAL') netDeposits -= Math.abs(tx.cashflow);
+  });
+
+  const ror = computeRateOfReturn();
+  const fP  = v => v !== null ? (v >= 0 ? '+' : '') + (v * 100).toFixed(2) + '%' : '—';
+  const hasLivePrices = Object.values(holdings).some(h => h.price > 0 && h.units > 0);
+
+  // Row 1: Total Ativos | Valor de Mercado | P&L Não Realizado | MWRR
+  // Row 2: Depósitos Líquidos | Disponibilidade | P&L Realizado | Dividendos
+  const cards = [
+    { label: 'Total Ativos',                   value: fmt(cashBalance + totalMarket), sub: 'Carteira + caixa',          highlight: true },
+    { label: 'Valor de Mercado',                value: fmt(totalMarket),               sub: '',  pos: null },
+    { label: 'P&L Não Realizado',              value: fmt(unrealized),                sub: fmtPct(unrealizedPct),       pos: unrealized },
+    { label: 'Money-Weighted Rate of Return',   value: fP(ror),                        sub: hasLivePrices ? '' : '⚠️ Importa preços', pos: ror },
+    { label: 'Depósitos Líquidos',              value: fmt(netDeposits),               sub: '',          pos: null },
+    { label: 'Disponibilidade em Caixa',         value: fmt(cashBalance),               sub: '',                          pos: cashBalance },
+    { label: 'P&L Realizado',                  value: fmt(totalRealized),             sub: '',          pos: totalRealized },
+    { label: 'Dividendos',                      value: fmt(totalDivs),                 sub: 'Total recebido',            pos: totalDivs },
+  ];
+
+  document.getElementById('summary-cards').innerHTML = cards.map(c => `
+    <div class="card ${c.highlight ? 'highlight' : (c.pos !== null && c.pos !== undefined ? (c.pos > 0 ? 'positive' : c.pos < 0 ? 'negative' : '') : '')}">
+      <div class="label">${c.label}</div>
+      <div class="value">${c.value}</div>
+      <div class="sub">${c.sub}</div>
+    </div>`).join('');
+
+  // Holdings summary table
+  const activeTickers = tickers.filter(t => holdings[t].units > 0);
+  const activeTickersRaw = activeTickers;
+  const summaryRows = activeTickersRaw.map(t => {
+    const h = holdings[t];
+    const mkt    = h.price > 0 ? h.units * h.price : 0;
+    const unreal = h.price > 0 ? mkt - h.costBase : 0;
+    const unrealPct = h.costBase > 0 && h.price > 0 ? unreal / h.costBase : 0;
+    return { ticker: t, name: h.name, cls: h.cls, units: h.units, avgCost: h.avgCost,
+             price: h.price, value: mkt, unreal, unrealPct, h };
+  });
+  const sortedSummary = applyHoldingsSort(summaryRows, 'summary');
+  document.getElementById('holdings-summary-body').innerHTML = sortedSummary.map(r => {
+    const { ticker: t, h, value: mkt, unreal, unrealPct: unrPct } = r;
+    return `<tr>
+      <td class="ticker-cell">${t}</td>
+      <td class="name-cell">${h.name}</td>
+      <td class="r">${h.units.toFixed(4)}</td>
+      <td class="r">${fmt(h.avgCost)}</td>
+      <td class="r">${h.price > 0 ? fmt(h.price) : '—'}</td>
+      <td class="r">${h.price > 0 ? fmt(mkt) : '—'}</td>
+      <td class="r ${h.price > 0 ? colorClass(unreal) : ''}">${h.price > 0 ? fmt(unreal) : '—'}</td>
+      <td class="r ${h.price > 0 ? colorClass(unrPct) : ''}">${h.price > 0 ? fmtPct(unrPct) : '—'}</td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="9" style="text-align:center;color:var(--muted);padding:20px">Sem posições abertas</td></tr>';
+  updateSortIndicators('summary-thead', 'summary');
+
+
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// HOLDINGS
+// ═══════════════════════════════════════════════════════════════════════
+function renderHoldings() {
+  document.getElementById('hold-empty').style.display = 'none';
+  document.getElementById('hold-content').style.display = 'block';
+
+  const all = Object.keys(holdings);
+
+  // Price input table
+  document.getElementById('price-input-body').innerHTML = all.filter(t => holdings[t].units > 0).map(t => {
+    const h = holdings[t];
+    return `<tr>
+      <td class="ticker-cell">${t}</td>
+      <td class="name-cell">${h.name}</td>
+      <td class="r">${fmt(h.avgCost)}</td>
+      <td class="r"><input type="number" id="price-${t}" value="${h.price > 0 ? h.price.toFixed(3) : ''}" placeholder="0.000" step="0.001" min="0"></td>
+    </tr>`;
+  }).join('');
+
+  // Full holdings table
+  renderHoldingsTable();
+}
+
+function renderHoldingsTable() {
+  const rawRows = Object.keys(holdings).map(t => {
+    const h = holdings[t];
+    const value   = h.price > 0 ? h.units * h.price : 0;
+    const unreal  = h.price > 0 ? value - h.costBase : 0;
+    const unrealPct = h.costBase > 0 && h.price > 0 ? unreal / h.costBase : 0;
+    const totalPL = unreal + h.realizedPL + h.dividends;
+    return { ticker: t, name: h.name, cls: h.cls, units: h.units, unitsBought: h.unitsBought,
+             costBase: h.costBase, avgCost: h.avgCost, price: h.price, value,
+             unreal, unrealPct, realizedPL: h.realizedPL, dividends: h.dividends, totalPL, h };
+  });
+  const sorted = applyHoldingsSort(rawRows, 'holdings');
+  document.getElementById('holdings-body').innerHTML = sorted.map(r => {
+    const { ticker: t, h, value, unreal, unrealPct: unrPct, totalPL } = r;
+    return `<tr>
+      <td class="ticker-cell">${t}</td>
+      <td class="name-cell">${h.name}</td>
+      <td class="r">${h.units.toFixed(4)}</td>
+      <td class="r">${h.unitsBought.toFixed(4)}</td>
+      <td class="r">${fmt(h.costBase)}</td>
+      <td class="r">${fmt(h.avgCost)}</td>
+      <td class="r">${h.price > 0 ? fmt(h.price) : '—'}</td>
+      <td class="r">${h.price > 0 ? fmt(value) : '—'}</td>
+      <td class="r ${h.price > 0 ? colorClass(unreal) : ''}">${h.price > 0 ? fmt(unreal) : '—'}</td>
+      <td class="r ${h.price > 0 ? colorClass(unrPct) : ''}">${h.price > 0 ? fmtPct(unrPct) : '—'}</td>
+      <td class="r ${colorClass(h.realizedPL)}">${fmt(h.realizedPL)}</td>
+      <td class="r ${colorClass(h.dividends)}">${fmt(h.dividends)}</td>
+      <td class="r ${colorClass(totalPL)}">${fmt(totalPL)}</td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="14" style="text-align:center;color:var(--muted);padding:20px">Sem holdings</td></tr>';
+  updateSortIndicators('holdings-thead', 'holdings');
+}
+
+
+function applyPrices() {
+  const saved = {};
+  Object.keys(holdings).filter(t => holdings[t].units > 0).forEach(t => {
+    const inp = document.getElementById('price-' + t);
+    if (inp) {
+      const val = parseFloat(inp.value);
+      if (!isNaN(val) && val > 0) {
+        holdings[t].price = val;
+        saved[t] = val;
+      }
+    }
+  });
+  try { localStorage.setItem(PRICES_KEY, JSON.stringify(saved)); } catch(e) {}
+  renderHoldingsTable();
+  renderDashboard();
+  toast('✓ Preços atualizados e guardados');
+}
+
+function loadSavedPrices() {
+  try {
+    const raw = localStorage.getItem(PRICES_KEY);
+    if (!raw) return {};
+    return JSON.parse(raw);
+  } catch { return {}; }
+}
+
+function saveNote(cell) {
+  const key = cell.dataset.txKey;
+  const text = cell.innerText.trim();
+  const tx = transactions.find(t => txKey(t) === key);
+  if (tx) {
+    tx.notes = text;
+    saveTransactions();
+  }
+}
+
+function applySavedPrices() {
+  const saved = loadSavedPrices();
+  Object.entries(saved).forEach(([t, price]) => {
+    if (holdings[t]) holdings[t].price = price;
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// TRANSAÇÕES
+function openAddTxModal() {
+  // Default date to now
+  const now = new Date();
+  const pad = n => String(n).padStart(2,'0');
+  document.getElementById('atx-date').value =
+    `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  document.getElementById('atx-action').value = 'BUY';
+  document.getElementById('atx-ticker').value = '';
+  document.getElementById('atx-name').value = '';
+  document.getElementById('atx-units').value = '';
+  document.getElementById('atx-price').value = '';
+  document.getElementById('atx-gross').value = '';
+  document.getElementById('atx-commission').value = '';
+  document.getElementById('atx-notes').value = '';
+  document.getElementById('atx-error').style.display = 'none';
+  updateAtxFields();
+  document.getElementById('add-tx-modal').classList.remove('hidden');
+}
+
+function closeAddTxModal() {
+  document.getElementById('add-tx-modal').classList.add('hidden');
+}
+
+function updateAtxFields() {
+  const action = document.getElementById('atx-action').value;
+  const isDeposit = action === 'DEPOSIT';
+  document.getElementById('atx-ticker-row').style.display = isDeposit ? 'none' : '';
+  document.getElementById('atx-units-row').style.display = isDeposit ? 'none' : '';
+}
+
+function calcAtxGross() {
+  const u = parseFloat(document.getElementById('atx-units').value);
+  const p = parseFloat(document.getElementById('atx-price').value);
+  if (!isNaN(u) && !isNaN(p)) document.getElementById('atx-gross').value = (u * p).toFixed(4);
+}
+
+function calcAtxPrice() {
+  const u = parseFloat(document.getElementById('atx-units').value);
+  const g = parseFloat(document.getElementById('atx-gross').value);
+  if (!isNaN(u) && u > 0 && !isNaN(g)) document.getElementById('atx-price').value = (g / u).toFixed(4);
+}
+
+function submitAddTx() {
+  const errEl = document.getElementById('atx-error');
+  errEl.style.display = 'none';
+
+  const action     = document.getElementById('atx-action').value;
+  const dateStr    = document.getElementById('atx-date').value;
+  const ticker     = document.getElementById('atx-ticker').value.trim().toUpperCase();
+  const name       = document.getElementById('atx-name').value.trim();
+  const units      = parseFloat(document.getElementById('atx-units').value) || 0;
+  const price      = parseFloat(document.getElementById('atx-price').value) || 0;
+  const gross      = parseFloat(document.getElementById('atx-gross').value) || (units * price);
+  const commission = parseFloat(document.getElementById('atx-commission').value) || 0;
+  const notes      = document.getElementById('atx-notes').value.trim();
+
+  if (!dateStr) { errEl.textContent = 'Introduz uma data.'; errEl.style.display = ''; return; }
+  if (action !== 'DEPOSIT' && !ticker) { errEl.textContent = 'Introduz o ticker.'; errEl.style.display = ''; return; }
+  if (action !== 'DEPOSIT' && units <= 0) { errEl.textContent = 'Unidades devem ser > 0.'; errEl.style.display = ''; return; }
+
+  const date = new Date(dateStr);
+  const isBuy  = action === 'BUY' || action === 'DRIP';
+  const isSell = action === 'SELL';
+  const cashflow = isBuy ? -(gross + commission) : (gross - commission);
+  const total    = action === 'DEPOSIT' ? gross : gross;
+
+  const tx = {
+    date, ticker: action === 'DEPOSIT' ? 'DEPOSIT' : ticker,
+    name: action === 'DEPOSIT' ? 'Depósito' : name,
+    action, units: action === 'DEPOSIT' ? 0 : units,
+    price: action === 'DEPOSIT' ? 0 : price,
+    gross, commission, cashflow, total,
+    currency: 'EUR', fx: 1,
+    notes, _id: `manual|${Date.now()}|${Math.random().toString(36).slice(2)}`
+  };
+
+  transactions.push(tx);
+  saveTransactions();
+  computeHoldings({});
+  applySavedPrices();
+  renderDashboard();
+  renderHoldings();
+  renderTransacoes();
+  closeAddTxModal();
+  toast(`✓ Transação adicionada (${action === 'DEPOSIT' ? 'Depósito' : ticker})`);
+}
+
+function deduplicateTx() {
+  const before = transactions.length;
+  const seen = new Set();
+  transactions = transactions.filter(tx => {
+    const k = txKey(tx);
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+  const removed = before - transactions.length;
+  if (removed === 0) { toast('Sem duplicados encontrados.'); return; }
+  saveTransactions();
+  computeHoldings({});
+  applySavedPrices();
+  renderDashboard();
+  renderHoldings();
+  renderTransacoes();
+  toast(`✓ ${removed} duplicado${removed > 1 ? 's' : ''} removido${removed > 1 ? 's' : ''}.`);
+}
+
+function deleteTx(key, btn) {
+  if (!confirm('Apagar esta transação?')) return;
+  transactions = transactions.filter(tx => txKey(tx) !== key);
+  saveTransactions();
+  computeHoldings({});
+  applySavedPrices();
+  renderDashboard();
+  renderHoldings();
+  renderTransacoes();
+  toast('Transação apagada.');
+}
+
+function exportTransacoesCsv() {
+  if (!transactions.length) return;
+  const headers = ['Data', 'Ticker', 'Ação', 'Un.', 'Preço/Valor', 'Bruto', 'Comissões', 'Moeda', 'FX p/ Base', 'Cashflow (Base)', 'Notas'];
+  const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const rows = [...transactions]
+    .sort((a, b) => a.date - b.date)
+    .map(tx => {
+      const d = tx.date instanceof Date ? tx.date : new Date(tx.date);
+      const pad = n => String(n).padStart(2,'0');
+      const dateStr = isNaN(d) ? '' :
+        `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+      return [
+        esc(dateStr),
+        esc(tx.ticker || ''),
+        esc(tx.action || ''),
+        tx.units ?? 0,
+        tx.price ?? 0,
+        tx.gross ?? 0,
+        tx.commission ?? 0,
+        esc(tx.currency || 'EUR'),
+        tx.fx ?? 1,
+        tx.cashflow ?? 0,
+        esc(tx.notes || '')
+      ].join(',');
+    });
+  const csv = [headers.join(','), ...rows].join('\n');
+  const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `transacoes_${new Date().toISOString().slice(0,10)}.csv`;
+  a.click();
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+function renderTransacoes() {
+  document.getElementById('tx-empty').style.display = 'none';
+  document.getElementById('tx-content').style.display = 'block';
+
+  const search = (document.getElementById('tx-search').value || '').toLowerCase();
+  const filter = document.getElementById('tx-filter').value;
+
+  const { col, dir } = sortState.tx;
+  const filtered = transactions
+    .filter(tx => {
+      if (search && !(tx.ticker.toLowerCase().includes(search) || tx.notes.toLowerCase().includes(search))) return false;
+      if (filter && tx.action !== filter) return false;
+      return true;
+    })
+    .sort((a, b) => {
+      const va = a[col] ?? 0, vb = b[col] ?? 0;
+      if (va instanceof Date) return (va - vb) * dir;
+      if (typeof va === 'string') return va.localeCompare(vb) * dir;
+      return (va - vb) * dir;
+    });
+
+  const totalPages = Math.ceil(filtered.length / TX_PAGE_SIZE);
+  txPage = Math.min(txPage, Math.max(1, totalPages));
+  const slice = filtered.slice((txPage-1)*TX_PAGE_SIZE, txPage*TX_PAGE_SIZE);
+
+  const ACTION_LABELS = { BUY: 'Compra', SELL: 'Venda', DIVIDEND: 'Dividendo', DEPOSIT: 'Depósito', DRIP: 'DRIP' };
+
+  document.getElementById('tx-body').innerHTML = slice.map(tx => {
+    const lbl = ACTION_LABELS[tx.action] || tx.action;
+    const cls = tx.action.toLowerCase();
+    const cashCls = colorClass(tx.cashflow);
+    return `<tr>
+      <td>${fmtDate(tx.date)}</td>
+      <td class="ticker-cell">${tx.ticker || '—'}</td>
+      <td><span class="tag ${cls}">${lbl}</span></td>
+      <td class="r">${tx.units > 0 ? tx.units.toFixed(4) : '—'}</td>
+      <td class="r">${tx.price > 0 ? fmt(tx.price) : '—'}</td>
+      <td class="r">${tx.gross > 0 ? fmt(tx.gross) : '—'}</td>
+      <td class="r">${tx.commission > 0 ? fmt(tx.commission) : '—'}</td>
+      <td class="r ${cashCls}">${fmt(tx.cashflow)}</td>
+      <td class="editable-note" contenteditable="true" data-placeholder="Adicionar nota..." data-tx-key="${txKey(tx)}"
+          onblur="saveNote(this)" style="font-size:12px;color:var(--text)">${tx.notes || ''}</td>
+      <td style="text-align:center;padding:4px 6px">
+        <button onclick="deleteTx('${txKey(tx).replace(/'/g,"\\'")}', this)"
+          style="background:#fee2e2;border:none;cursor:pointer;color:#dc2626;font-size:10px;font-weight:700;padding:3px 6px;border-radius:4px;line-height:1"
+          title="Apagar" onmouseover="this.style.background='#dc2626';this.style.color='white'" onmouseout="this.style.background='#fee2e2';this.style.color='#dc2626'">Apagar</button>
+      </td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="10" style="text-align:center;color:var(--muted);padding:20px">Sem transações</td></tr>';
+
+  // Pagination
+  let pgHtml = `<span class="pg-info">${filtered.length} registos</span>`;
+  if (totalPages > 1) {
+    pgHtml += `<button class="pg-btn" onclick="goPage(${txPage-1})" ${txPage<=1?'disabled':''}>‹</button>`;
+    for (let p = Math.max(1,txPage-2); p <= Math.min(totalPages, txPage+2); p++) {
+      pgHtml += `<button class="pg-btn ${p===txPage?'active':''}" onclick="goPage(${p})">${p}</button>`;
+    }
+    pgHtml += `<button class="pg-btn" onclick="goPage(${txPage+1})" ${txPage>=totalPages?'disabled':''}>›</button>`;
+  }
+  document.getElementById('tx-pagination').innerHTML = pgHtml;
+  updateSortIndicators('tx-thead', 'tx');
+}
+
+function goPage(p) { txPage = p; renderTransacoes(); }
+
+// ═══════════════════════════════════════════════════════════════════════
+// REBALANCING
+// ═══════════════════════════════════════════════════════════════════════
+// Default targets from the user's rebalancing sheet
+const DEFAULT_TARGETS = { VUAA: 50, EUNL: 25, IS3N: 15, EGLN: 10 };
+
+function renderRebalancing() {
+  document.getElementById('reb-empty').style.display = 'none';
+  document.getElementById('reb-content').style.display = 'block';
+
+  const activeTickers = Object.keys(holdings).filter(t => holdings[t].units > 0);
+
+  document.getElementById('reb-inputs').innerHTML = activeTickers.map(t => {
+    const def = DEFAULT_TARGETS[t] || 0;
+    return `<div class="input-row">
+      <label>${t} <span class="sub-label">${holdings[t].name}</span></label>
+      <input type="number" id="target-${t}" value="${def}" min="0" max="100" step="1" oninput="updateTargetTotal()">
+      <span style="font-size:13px;color:var(--muted)">%</span>
+    </div>`;
+  }).join('') || '<div style="padding:14px 18px;color:var(--muted)">Sem holdings activos</div>';
+
+  updateTargetTotal();
+
+  // Inicializa tabela de venda com todos os holdings (0 unidades)
+  let totalMkt = 0;
+  activeTickers.forEach(t => {
+    const h = holdings[t];
+    totalMkt += h.price > 0 ? h.units * h.price : h.costBase;
+  });
+  rebTotalMkt = totalMkt;
+  rebSellRows = activeTickers.map(t => {
+    const h = holdings[t];
+    const price = h.price || h.avgCost || 0;
+    const currentMkt = h.price > 0 ? h.units * h.price : h.costBase;
+    const currentAlloc = totalMkt > 0 ? currentMkt / totalMkt : 0;
+    const target = (DEFAULT_TARGETS[t] || 0) / 100;
+    return { t, h, currentMkt, currentAlloc, target, price, units: 0, amount: 0 };
+  });
+  renderRebSellTable();
+}
+
+function updateTargetTotal() {
+  const activeTickers = Object.keys(holdings).filter(t => holdings[t].units > 0);
+  let total = 0;
+  activeTickers.forEach(t => {
+    const inp = document.getElementById('target-' + t);
+    if (inp) total += parseFloat(inp.value) || 0;
+  });
+  const el = document.getElementById('target-total');
+  if (el) {
+    el.textContent = total.toFixed(1) + '%';
+    el.style.color = Math.abs(total - 100) < 0.1 ? 'var(--green)' : 'var(--red)';
+  }
+}
+
+function calcRebalancing() {
+  const buyBudget  = parseFloat(document.getElementById('reb-budget').value) || 0;
+  const activeTickers = Object.keys(holdings).filter(t => holdings[t].units > 0);
+
+  const targets = {};
+  activeTickers.forEach(t => {
+    const inp = document.getElementById('target-' + t);
+    targets[t] = inp ? (parseFloat(inp.value) || 0) / 100 : 0;
+  });
+
+  let totalMkt = 0;
+  activeTickers.forEach(t => {
+    const h = holdings[t];
+    totalMkt += h.price > 0 ? h.units * h.price : h.costBase;
+  });
+
+  // ── BUY RECOMMENDATIONS ──────────────────────────────────────────────
+  const newTotal = totalMkt + buyBudget;
+  let totalInvested = 0;
+  const buyRows = [];
+
+  activeTickers.forEach(t => {
+    const h = holdings[t];
+    const price = h.price || h.avgCost;
+    if (!price) return;
+    const currentMkt  = h.price > 0 ? h.units * h.price : h.costBase;
+    const currentAlloc = totalMkt > 0 ? currentMkt / totalMkt : 0;
+    const target = targets[t] || 0;
+    const targetValue = newTotal * target;
+    const diff = targetValue - currentMkt;
+    if (diff > price) {
+      const units = Math.floor(diff / price);
+      const amount = units * price;
+      totalInvested += amount;
+      buyRows.push({ t, h, currentMkt, currentAlloc, target, units, amount, price });
+    }
+  });
+
+  // Atualiza targets nas sell rows (preserva unidades já introduzidas)
+  rebTotalMkt = totalMkt;
+  rebBuyRows  = buyRows;
+  rebSellRows.forEach(r => { r.target = targets[r.t] || 0; });
+
+  renderRebBuyTable(buyBudget);
+  renderRebSellTable();
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// REBALANCING LIVE RENDER & UPDATE
+// ═══════════════════════════════════════════════════════════════════════
+function rebUnitInput(ticker, units, side) {
+  return `<input type="number" min="0" step="1" value="${units}"
+    style="width:72px;text-align:center;font-weight:700;border:1px solid var(--border);border-radius:5px;padding:3px 6px;font-size:13px"
+    oninput="updateRebUnits('${ticker}','${side}',this.value)">`;
+}
+
+function renderRebBuyTable(buyBudget) {
+  const totalInvested = rebBuyRows.reduce((s,r) => s + r.amount, 0);
+  const newTotal = rebTotalMkt + totalInvested;
+  document.getElementById('reb-body').innerHTML = rebBuyRows.length
+    ? rebBuyRows.map(r => {
+        const finalMkt   = r.currentMkt + r.amount;
+        const finalAlloc = newTotal > 0 ? finalMkt / newTotal : 0;
+        return `<tr id="reb-buy-row-${r.t}">
+          <td class="ticker-cell">${r.t}</td><td class="name-cell">${r.h.name}</td>
+          <td class="r">${fmtPct1(r.currentAlloc)}</td><td class="r">${fmtPct1(r.target)}</td>
+          <td class="r">${fmt(r.currentMkt)}</td>
+          <td class="r pos" id="reb-buy-amount-${r.t}">${fmt(r.amount)}</td>
+          <td class="r">${rebUnitInput(r.t, r.units, 'buy')}</td>
+          <td class="r ${colorClass(finalAlloc - r.target)}" id="reb-buy-final-${r.t}">${fmtPct1(finalAlloc)}</td>
+        </tr>`;}).join('')
+    : '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:16px">Sem compras necessárias com este orçamento</td></tr>';
+
+  document.getElementById('reb-total-invest').textContent   = fmt(totalInvested);
+  document.getElementById('reb-total-remaining').textContent = fmt(buyBudget - totalInvested);
+  document.getElementById('reb-summary').style.display = 'block';
+}
+
+function renderRebSellTable() {
+  const totalSold  = rebSellRows.reduce((s,r) => s + r.amount, 0);
+  const afterTotal = rebTotalMkt - totalSold;
+  document.getElementById('reb-sell-body').innerHTML = rebSellRows.length
+    ? rebSellRows.map(r => {
+        const finalMkt   = r.currentMkt - r.amount;
+        const finalAlloc = afterTotal > 0 ? finalMkt / afterTotal : 0;
+        return `<tr id="reb-sell-row-${r.t}">
+          <td class="ticker-cell">${r.t}</td><td class="name-cell">${r.h.name}</td>
+          <td class="r">${fmtPct1(r.currentAlloc)}</td><td class="r">${fmtPct1(r.target)}</td>
+          <td class="r">${fmt(r.currentMkt)}</td>
+          <td class="r neg" id="reb-sell-amount-${r.t}">${r.amount > 0 ? fmt(r.amount) : '—'}</td>
+          <td class="r">${rebUnitInput(r.t, r.units, 'sell')}</td>
+          <td class="r ${colorClass(finalAlloc - r.target)}" id="reb-sell-final-${r.t}">${fmtPct1(finalAlloc)}</td>
+        </tr>`;}).join('')
+    : '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:16px">Sem holdings activos</td></tr>';
+  const totalEl = document.getElementById('reb-sell-total');
+  if (totalEl) totalEl.textContent = totalSold > 0 ? fmt(totalSold) : '—';
+}
+
+function updateRebUnits(ticker, side, rawVal) {
+  const units = Math.max(0, Math.floor(parseFloat(rawVal) || 0));
+  const budget = parseFloat(document.getElementById('reb-budget').value) || 0;
+
+  if (side === 'buy') {
+    const row = rebBuyRows.find(r => r.t === ticker);
+    if (!row) return;
+    row.units  = units;
+    row.amount = units * row.price;
+
+    // Recompute all final allocs
+    const totalInvested = rebBuyRows.reduce((s,r) => s + r.amount, 0);
+    const newTotal = rebTotalMkt + totalInvested;
+
+    rebBuyRows.forEach(r => {
+      const finalMkt   = r.currentMkt + r.amount;
+      const finalAlloc = newTotal > 0 ? finalMkt / newTotal : 0;
+      const amtEl   = document.getElementById(`reb-buy-amount-${r.t}`);
+      const finalEl = document.getElementById(`reb-buy-final-${r.t}`);
+      if (amtEl)   amtEl.textContent   = fmt(r.amount);
+      if (finalEl) { finalEl.textContent = fmtPct1(finalAlloc); finalEl.className = `r ${colorClass(finalAlloc - r.target)}`; }
+    });
+    document.getElementById('reb-total-invest').textContent    = fmt(totalInvested);
+    document.getElementById('reb-total-remaining').textContent = fmt(budget - totalInvested);
+
+  } else {
+    const row = rebSellRows.find(r => r.t === ticker);
+    if (!row) return;
+    row.units  = Math.min(units, Math.floor(row.h.units)); // can't sell more than owned
+    row.amount = row.units * row.price;
+
+    const totalSold  = rebSellRows.reduce((s,r) => s + r.amount, 0);
+    const afterTotal = rebTotalMkt - totalSold;
+
+    rebSellRows.forEach(r => {
+      const finalMkt   = r.currentMkt - r.amount;
+      const finalAlloc = afterTotal > 0 ? finalMkt / afterTotal : 0;
+      const amtEl   = document.getElementById(`reb-sell-amount-${r.t}`);
+      const finalEl = document.getElementById(`reb-sell-final-${r.t}`);
+      if (amtEl)   amtEl.textContent   = r.amount > 0 ? fmt(r.amount) : '—';
+      if (finalEl) { finalEl.textContent = fmtPct1(finalAlloc); finalEl.className = `r ${colorClass(finalAlloc - r.target)}`; }
+    });
+    const totalEl = document.getElementById('reb-sell-total');
+    if (totalEl) totalEl.textContent = totalSold > 0 ? fmt(totalSold) : '—';
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// HELPERS
+// ═══════════════════════════════════════════════════════════════════════
+function fmt(v) {
+  if (v === null || v === undefined || isNaN(v)) return '—';
+  return v.toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+}
+function colorClass(v) {
+  if (!v || v === 0) return '';
+  return v > 0 ? 'pos' : 'neg';
+}
+function fmtPct(v) {
+  if (v === null || v === undefined || isNaN(v)) return '—';
+  return (v * 100).toFixed(2) + '%';
+}
+function fmtPct1(v) {
+  if (v === null || v === undefined || isNaN(v)) return '—';
+  return (v * 100).toFixed(1) + '%';
+}
+function fmtDate(d) {
+  if (!d || isNaN(d)) return '—';
+  const pad = n => String(n).padStart(2,'0');
+  return `${pad(d.getDate())}/${pad(d.getMonth()+1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+// ── Auto-load on startup ──────────────────────────────────────────────
+(function() {
+  const saved = loadTransactions();
+  if (saved.length) {
+    transactions = saved;
+    computeHoldings({});
+    applySavedPrices();
+    renderAll();
+    toast(`📂 ${saved.length} transações restauradas`);
+  }
+})();
+
+function toast(msg, duration=3500) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), duration);
+}
+
+// ── Service Worker registration ───────────────────────────────────────
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  });
+}
+
+</script>
+</body>
+</html>
